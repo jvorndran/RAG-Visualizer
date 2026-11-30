@@ -12,8 +12,37 @@ from unravel.services.retrieval.comparison import (
     context_budget,
     context_redundancy,
     context_size_profile,
+    phrase_coverage,
     rank_overlap_profile,
 )
+
+
+def serialize_phrase_coverage(
+    baseline: RetrievalSnapshot, current: RetrievalSnapshot, phrases: str
+) -> str:
+    """Export full-run literal phrase measurements without raw context or scores."""
+    rows = [
+        {
+            "phrase": row["Phrase"],
+            "baseline_chunks": row["Baseline chunks"],
+            "current_chunks": row["Current chunks"],
+            "chunk_change": row["Chunk change"],
+            "baseline_first_rank": row["Baseline first rank"],
+            "current_first_rank": row["Current first rank"],
+            "first_rank_change": row["First rank change"],
+        }
+        for row in phrase_coverage(baseline, current, phrases)
+    ]
+    payload = {
+        "schema_version": 1,
+        "scope": "full_phrase_coverage",
+        "matching": "casefolded_literal_substring_within_chunk",
+        "baseline": {"query": baseline.query, "strategy": baseline.strategy},
+        "current": {"query": current.query, "strategy": current.strategy},
+        "count": len(rows),
+        "phrases": rows,
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
 
 
 def serialize_rank_overlap_profile(baseline: RetrievalSnapshot, current: RetrievalSnapshot) -> str:
