@@ -15,6 +15,7 @@ from unravel.services.retrieval.export import (
     serialize_context_budget,
     serialize_context_redundancy,
     serialize_context_size_profile,
+    serialize_phrase_coverage,
     serialize_rank_overlap_profile,
     serialize_visible_comparison,
 )
@@ -94,6 +95,15 @@ def render_retrieval_comparison(current: RetrievalSnapshot) -> None:
                         )
                     },
                 )
+            st.download_button(
+                label="Download phrase coverage as JSON",
+                data=serialize_phrase_coverage(baseline, current, phrases),
+                file_name="retrieval-phrase-coverage.json",
+                mime="application/json",
+                key="retrieval_comparison_phrase_download",
+                help="Complete-run phrase counts and first-match ranks with query labels "
+                "and strategies. Includes your phrases; excludes raw context and scores.",
+            )
         rows = compare_retrieval(baseline, current)
         retained = sum(row["Change"] == "Retained" for row in rows)
         added = sum(row["Change"] == "Added" for row in rows)
