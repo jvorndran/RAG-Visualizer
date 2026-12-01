@@ -9,6 +9,7 @@ from unravel.services.retrieval.comparison import (
     context_redundancy,
     context_size_profile,
     phrase_coverage,
+    phrase_coverage_profile,
     rank_overlap_profile,
 )
 from unravel.services.retrieval.export import (
@@ -95,6 +96,22 @@ def render_retrieval_comparison(current: RetrievalSnapshot) -> None:
                         )
                     },
                 )
+            if st.checkbox(
+                "Show phrase coverage by depth",
+                key="retrieval_comparison_phrase_profile",
+                help="Count distinct requested phrases in each run's first N chunks.",
+            ):
+                st.caption(
+                    "Each distinct phrase counts once per rank prefix. Shared covered counts "
+                    "phrases present in both prefixes; gained and lost count phrases present "
+                    "only in the current or baseline prefix. Phrases includes unmatched entries. "
+                    "A shorter run contributes all available chunks. Uses complete snapshots "
+                    "and the same literal matching as the phrase table, independent of visible "
+                    "filters. This measures text presence, not semantic quality."
+                )
+                profile = phrase_coverage_profile(baseline, current, phrases)
+                if profile:
+                    st.dataframe(profile, hide_index=True, use_container_width=True)
             st.download_button(
                 label="Download phrase coverage as JSON",
                 data=serialize_phrase_coverage(baseline, current, phrases),

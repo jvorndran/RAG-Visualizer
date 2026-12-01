@@ -118,6 +118,35 @@ def phrase_coverage(
     return rows
 
 
+def phrase_coverage_profile(
+    baseline: RetrievalSnapshot, current: RetrievalSnapshot, phrases: str
+) -> list[dict[str, int]]:
+    """Count distinct requested phrases present in each complete run's rank prefix."""
+    coverage = phrase_coverage(baseline, current, phrases)
+    if not coverage:
+        return []
+    profile = []
+    for depth in range(1, max(len(baseline.chunks), len(current.chunks)) + 1):
+        previous = {
+            row["Phrase"] for row in coverage
+            if row["Baseline first rank"] is not None and row["Baseline first rank"] <= depth
+        }
+        latest = {
+            row["Phrase"] for row in coverage
+            if row["Current first rank"] is not None and row["Current first rank"] <= depth
+        }
+        profile.append({
+            "Depth": depth,
+            "Phrases": len(coverage),
+            "Baseline covered": len(previous),
+            "Current covered": len(latest),
+            "Shared covered": len(previous & latest),
+            "Gained": len(latest - previous),
+            "Lost": len(previous - latest),
+        })
+    return profile
+
+
 def context_size_profile(
     baseline: RetrievalSnapshot, current: RetrievalSnapshot
 ) -> list[dict[str, int]]:
