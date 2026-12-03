@@ -17,6 +17,7 @@ from unravel.services.retrieval.export import (
     serialize_context_redundancy,
     serialize_context_size_profile,
     serialize_phrase_coverage,
+    serialize_phrase_coverage_profile,
     serialize_rank_overlap_profile,
     serialize_visible_comparison,
 )
@@ -112,6 +113,16 @@ def render_retrieval_comparison(current: RetrievalSnapshot) -> None:
                 profile = phrase_coverage_profile(baseline, current, phrases)
                 if profile:
                     st.dataframe(profile, hide_index=True, use_container_width=True)
+                st.download_button(
+                    label="Download phrase coverage by depth as JSON",
+                    data=serialize_phrase_coverage_profile(baseline, current, phrases),
+                    file_name="retrieval-phrase-coverage-depth.json",
+                    mime="application/json",
+                    key="retrieval_comparison_phrase_profile_download",
+                    help="Full-run depth measurements with requested phrases, query labels "
+                    "and strategies. Excludes raw context and scores; "
+                    "independent of visible filters.",
+                )
             st.download_button(
                 label="Download phrase coverage as JSON",
                 data=serialize_phrase_coverage(baseline, current, phrases),

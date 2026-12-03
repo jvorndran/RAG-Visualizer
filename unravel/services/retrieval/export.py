@@ -13,8 +13,40 @@ from unravel.services.retrieval.comparison import (
     context_redundancy,
     context_size_profile,
     phrase_coverage,
+    phrase_coverage_profile,
     rank_overlap_profile,
 )
+
+
+def serialize_phrase_coverage_profile(
+    baseline: RetrievalSnapshot, current: RetrievalSnapshot, phrases: str
+) -> str:
+    """Export full-run phrase coverage at each depth without raw context or scores."""
+    requested = [row["Phrase"] for row in phrase_coverage(baseline, current, phrases)]
+    profile = [
+        {
+            "depth": row["Depth"],
+            "phrases": row["Phrases"],
+            "baseline_covered": row["Baseline covered"],
+            "current_covered": row["Current covered"],
+            "shared_covered": row["Shared covered"],
+            "gained": row["Gained"],
+            "lost": row["Lost"],
+        }
+        for row in phrase_coverage_profile(baseline, current, phrases)
+    ]
+    payload = {
+        "schema_version": 1,
+        "scope": "full_phrase_coverage_profile",
+        "matching": "casefolded_literal_substring_within_chunk",
+        "baseline": {"query": baseline.query, "strategy": baseline.strategy},
+        "current": {"query": current.query, "strategy": current.strategy},
+        "phrases": requested,
+        "phrase_count": len(requested),
+        "count": len(profile),
+        "profile": profile,
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
 
 
 def serialize_phrase_coverage(
