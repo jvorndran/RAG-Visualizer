@@ -6,6 +6,7 @@ from unravel.services.retrieval.comparison import (
     RetrievalSnapshot,
     compare_retrieval,
     context_budget,
+    context_duplicate_groups,
     context_redundancy,
     context_size_profile,
     phrase_coverage,
@@ -161,6 +162,29 @@ def render_retrieval_comparison(current: RetrievalSnapshot) -> None:
                     "Repeated characters": result["repeated_characters"],
                 })
             st.dataframe(redundancy_rows, hide_index=True, use_container_width=True)
+            if st.checkbox(
+                "Inspect repeated text groups",
+                key="retrieval_comparison_duplicate_groups",
+                help="Locate each exact-text group in both complete snapshots.",
+            ):
+                st.caption(
+                    "Groups appear in first-occurrence order within each run. Ranks are "
+                    "one-based retrieval positions; chunk IDs identify the original chunks. "
+                    "Text preserves case, whitespace and Unicode form. Copies include the "
+                    "first occurrence; repeated characters count only the excess copies."
+                )
+                groups = []
+                for label, run in (("Baseline", baseline), ("Current", current)):
+                    for group in context_duplicate_groups(run):
+                        groups.append({
+                            "Run": label, **group,
+                            "Ranks": ", ".join(map(str, group["Ranks"])),
+                            "Chunk IDs": ", ".join(map(str, group["Chunk IDs"])),
+                        })
+                if groups:
+                    st.dataframe(groups, hide_index=True, use_container_width=True)
+                else:
+                    st.info("No repeated text groups in either complete snapshot.")
             st.download_button(
                 label="Download context redundancy as JSON",
                 data=serialize_context_redundancy(baseline, current),
