@@ -147,6 +147,19 @@ def phrase_coverage_profile(
     return profile
 
 
+def context_duplicate_groups(snapshot: RetrievalSnapshot) -> list[dict[str, Any]]:
+    """Locate exact repeated text groups in first-occurrence retrieval order."""
+    groups: dict[str, list[RankedChunk]] = {}
+    for chunk in snapshot.chunks:
+        groups.setdefault(chunk.text, []).append(chunk)
+    return [
+        {"Text": text, "Ranks": [chunk.rank for chunk in chunks],
+         "Chunk IDs": [chunk.index for chunk in chunks], "Copies": len(chunks),
+         "Repeated characters": (len(chunks) - 1) * len(text)}
+        for text, chunks in groups.items() if len(chunks) > 1
+    ]
+
+
 def context_size_profile(
     baseline: RetrievalSnapshot, current: RetrievalSnapshot
 ) -> list[dict[str, int]]:
