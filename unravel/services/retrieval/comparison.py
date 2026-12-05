@@ -118,6 +118,14 @@ def phrase_coverage(
     return rows
 
 
+def phrase_matches(snapshot: RetrievalSnapshot, phrase: str) -> tuple[RankedChunk, ...]:
+    """Return whole matching chunks in retrieval order without altering evidence."""
+    needle = phrase.strip().casefold()
+    if not needle:
+        return ()
+    return tuple(chunk for chunk in snapshot.chunks if needle in chunk.text.casefold())
+
+
 def phrase_coverage_profile(
     baseline: RetrievalSnapshot, current: RetrievalSnapshot, phrases: str
 ) -> list[dict[str, int]]:

@@ -11,6 +11,7 @@ from unravel.services.retrieval.comparison import (
     context_size_profile,
     phrase_coverage,
     phrase_coverage_profile,
+    phrase_matches,
     rank_overlap_profile,
 )
 from unravel.services.retrieval.export import (
@@ -98,6 +99,33 @@ def render_retrieval_comparison(current: RetrievalSnapshot) -> None:
                         )
                     },
                 )
+            if st.checkbox(
+                "Inspect phrase matches",
+                key="retrieval_comparison_phrase_matches",
+                help="Show the raw chunks matching one phrase in both complete runs.",
+            ):
+                if coverage:
+                    choices = [row["Phrase"] for row in coverage]
+                    selection_key = "retrieval_comparison_phrase_selected"
+                    if st.session_state.get(selection_key) not in choices:
+                        st.session_state[selection_key] = choices[0]
+                    selected = st.selectbox("Phrase to inspect", choices, key=selection_key)
+                    matches = [
+                        {"Run": label, "Rank": chunk.rank, "Chunk": chunk.index,
+                         "Text": chunk.text}
+                        for label, run in (("Baseline", baseline), ("Current", current))
+                        for chunk in phrase_matches(run, selected)
+                    ]
+                    st.caption(
+                        "Full raw matching text, in baseline then current retrieval order. "
+                        "Each chunk appears once per run, independent of visible filters."
+                    )
+                    if matches:
+                        st.dataframe(matches, hide_index=True, use_container_width=True)
+                    else:
+                        st.info("No chunks match this phrase in either run.")
+                else:
+                    st.info("Enter a phrase to inspect its matching chunks.")
             if st.checkbox(
                 "Show phrase coverage by depth",
                 key="retrieval_comparison_phrase_profile",
