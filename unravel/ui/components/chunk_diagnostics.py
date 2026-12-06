@@ -1,6 +1,7 @@
 """Size diagnostics and a raw-text inspector for generated chunks."""
 
 from collections.abc import Sequence
+from difflib import unified_diff
 from statistics import median
 
 import streamlit as st
@@ -60,5 +61,39 @@ def render_chunk_diagnostics(chunks: Sequence[Chunk]) -> None:
             format_func=lambda i: f"Chunk {i + 1} · {sizes[i]} characters",
             key=selection_key,
         )
-        st.code(chunks[index].text, language=None)
-        st.json(chunks[index].metadata, expanded=False)
+        compare = st.checkbox(
+            "Compare with another chunk", key="chunk_diagnostics_compare",
+            help="Inspect any other generated chunk beside the selected chunk.",
+        )
+        if not compare or len(chunks) < 2:
+            st.code(chunks[index].text, language=None)
+            st.json(chunks[index].metadata, expanded=False)
+            if compare:
+                st.info("Generate another chunk to compare text.")
+            return
+
+        choices = [i for i in range(len(chunks)) if i != index]
+        comparison_key = "chunk_diagnostics_comparison_chunk"
+        if st.session_state.get(comparison_key) not in choices:
+            st.session_state[comparison_key] = choices[0]
+        other = st.selectbox(
+            "Compare with chunk", choices,
+            format_func=lambda i: f"Chunk {i + 1} · {sizes[i]} characters",
+            key=comparison_key,
+            help="Choose from the complete generated set, including chunks outside the threshold.",
+        )
+        for column, position in zip(st.columns(2), (index, other)):
+            with column:
+                st.caption(f"Chunk {position + 1} · {sizes[position]} characters")
+                st.code(chunks[position].text, language=None)
+                st.json(chunks[position].metadata, expanded=False)
+
+        if st.checkbox("Show line differences", key="chunk_diagnostics_diff"):
+            if chunks[index].text == chunks[other].text:
+                st.info("The raw chunk texts are identical.")
+            else:
+                difference = "\n".join(unified_diff(
+                    chunks[index].text.split("\n"), chunks[other].text.split("\n"),
+                    fromfile=f"Chunk {index + 1}", tofile=f"Chunk {other + 1}", lineterm="",
+                ))
+                st.code(difference, language="diff")
