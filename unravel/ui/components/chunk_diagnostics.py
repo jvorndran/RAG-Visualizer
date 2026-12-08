@@ -6,7 +6,7 @@ from statistics import median
 
 import streamlit as st
 
-from unravel.services.chunk_diagnostics import get_chunk_size_rows
+from unravel.services.chunk_diagnostics import get_chunk_size_rows, serialize_chunk_size_rows
 from unravel.services.chunking import Chunk
 
 
@@ -35,16 +35,29 @@ def render_chunk_diagnostics(chunks: Sequence[Chunk]) -> None:
             key="chunk_diagnostics_size",
         )
         visible_rows = rows
+        minimum = maximum = None
         if mode != "All":
             threshold = st.number_input(
                 "Character threshold", min_value=0, value=100, step=1,
                 key="chunk_diagnostics_threshold",
             )
+            if mode == "At least":
+                minimum = threshold
+            else:
+                maximum = threshold
             visible_rows = [
                 row for row in rows
                 if (row["characters"] >= threshold if mode == "At least"
                     else row["characters"] <= threshold)
             ]
+
+        st.download_button(
+            "Download visible diagnostics as JSON",
+            data=serialize_chunk_size_rows(visible_rows, len(rows), minimum, maximum),
+            file_name="chunk-diagnostics.json",
+            mime="application/json",
+            key="chunk_diagnostics_download",
+        )
 
         if not visible_rows:
             st.info("No chunks match this character threshold.")
