@@ -48,14 +48,26 @@ def matching_chunk_indices(
     excluded_text: str = "",
     min_chunk_number: int = 1,
     max_chunk_number: int | None = None,
+    min_words: int = 0,
+    max_words: int | None = None,
 ) -> list[int]:
     """Return original indices matching text, size, and optional exact-repeat filters."""
     needle = query.strip().casefold()
     excluded_needle = excluded_text.strip().casefold()
     text_counts = Counter(chunk.text for chunk in chunks) if repeated_text_only else None
+    word_counts = (
+        [len(chunk.text.split()) for chunk in chunks]
+        if min_words or max_words is not None else None
+    )
     indices = [
         index for index, chunk in enumerate(chunks)
         if len(chunk.text) >= min_characters
+        and (
+            word_counts is None or (
+                word_counts[index] >= min_words
+                and (max_words is None or word_counts[index] <= max_words)
+            )
+        )
         and index + 1 >= min_chunk_number
         and (max_chunk_number is None or index + 1 <= max_chunk_number)
         and (max_characters is None or len(chunk.text) <= max_characters)
@@ -90,12 +102,14 @@ def serialize_chunk_selection(
     excluded_text: str = "",
     min_chunk_number: int = 1,
     max_chunk_number: int | None = None,
+    min_words: int = 0,
+    max_words: int | None = None,
 ) -> str:
     """Export matching text and offsets; exclude arbitrary metadata and configuration."""
     indices = matching_chunk_indices(
         chunks, query, min_characters, max_characters, repeated_text_only, sort_order,
         element_types, sections, pages, unique_text_only, excluded_text,
-        min_chunk_number, max_chunk_number
+        min_chunk_number, max_chunk_number, min_words, max_words
     )
     payload = {
         "schema_version": 1,
@@ -105,6 +119,8 @@ def serialize_chunk_selection(
         "min_chunk_number": min_chunk_number,
         "max_chunk_number": max_chunk_number,
         "case_sensitive": False,
+        "min_words": min_words,
+        "max_words": max_words,
         "min_characters": min_characters,
         "max_characters": max_characters,
         "repeated_text_only": repeated_text_only,
@@ -178,6 +194,19 @@ def render_chunk_explorer(
                 key=f"chunk_explorer_last_number_{state_key}",
                 help="Inclusive original chunk number. Leave empty for the document end.",
             )
+        minimum_words_column, maximum_words_column = st.columns(2)
+        with minimum_words_column:
+            min_words = st.number_input(
+                "Minimum words", min_value=0, value=0, step=1,
+                key=f"chunk_explorer_min_words_{state_key}",
+                help="Inclusive count of whitespace-delimited words; not model tokens.",
+            ) or 0
+        with maximum_words_column:
+            max_words = st.number_input(
+                "Maximum words", min_value=0, value=None, step=1, placeholder="No limit",
+                key=f"chunk_explorer_max_words_{state_key}",
+                help="Inclusive whitespace-delimited word count. Leave empty for no upper bound.",
+            )
         repeated_text_only = st.checkbox(
             "Repeated text only",
             key=f"chunk_explorer_repeated_text_{state_key}",
@@ -245,9 +274,14 @@ def render_chunk_explorer(
             or prepared.get("excluded_text", "") != excluded_text
             or prepared.get("min_chunk_number", 1) != min_chunk_number
             or prepared.get("max_chunk_number") != max_chunk_number
+            or prepared.get("min_words", 0) != min_words
+            or prepared.get("max_words") != max_words
         ):
             st.session_state.pop(export_key)
             prepared = None
+        if max_words is not None and min_words > max_words:
+            st.error("Minimum words must not exceed maximum words.")
+            return
         if max_characters is not None and min_characters > max_characters:
             st.error("Minimum characters must not exceed maximum characters.")
             return
@@ -257,7 +291,7 @@ def render_chunk_explorer(
         indices = matching_chunk_indices(
             chunks, query, min_characters, max_characters, repeated_text_only, sort_order,
             element_types, sections, pages, unique_text_only, excluded_text,
-            min_chunk_number, max_chunk_number
+            min_chunk_number, max_chunk_number, min_words, max_words
         )
         st.caption(
             f"{len(indices)} of {len(chunks)} chunks match. Original chunk numbers are retained."
@@ -281,10 +315,13 @@ def render_chunk_explorer(
                 "excluded_text": excluded_text,
                 "min_chunk_number": min_chunk_number,
                 "max_chunk_number": max_chunk_number,
+                "min_words": min_words,
+                "max_words": max_words,
                 "data": serialize_chunk_selection(
                     chunks, query, document_name, min_characters, max_characters,
                     repeated_text_only, sort_order, element_types, sections, pages,
-                    unique_text_only, excluded_text, min_chunk_number, max_chunk_number
+                    unique_text_only, excluded_text, min_chunk_number, max_chunk_number,
+                    min_words, max_words
                 ),
                 "text_data": serialize_chunk_text(chunks, indices),
             }
@@ -313,7 +350,7 @@ def render_chunk_explorer(
         selection = json.dumps([
             query, min_characters, max_characters, repeated_text_only, sort_order,
             element_types, sections, pages, unique_text_only, excluded_text,
-            min_chunk_number, max_chunk_number
+            min_chunk_number, max_chunk_number, min_words, max_words
         ])
         query_key = hashlib.sha256(selection.encode("utf-8")).hexdigest()[:16]
         selected = st.selectbox(
