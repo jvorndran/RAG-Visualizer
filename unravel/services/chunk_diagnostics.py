@@ -20,6 +20,45 @@ class ChunkSizeRow(TypedDict):
     end_index: int
 
 
+class ChunkBoundaryRow(TypedDict):
+    left_chunk: int
+    right_chunk: int
+    overlap_characters: int
+
+
+def get_chunk_boundary_overlaps(chunks: Sequence[Chunk]) -> list[ChunkBoundaryRow]:
+    """Measure exact suffix/prefix matches between adjacent generated chunks."""
+    return [
+        {"left_chunk": i, "right_chunk": i + 1,
+         "overlap_characters": _suffix_prefix_overlap(left.text, right.text)}
+        for i, (left, right) in enumerate(zip(chunks, chunks[1:]), start=1)
+    ]
+
+
+def _suffix_prefix_overlap(left: str, right: str) -> int:
+    """Use prefix fallback links to avoid quadratic scans of repetitive text."""
+    limit = min(len(left), len(right))
+    if not limit:
+        return 0
+    pattern = right[:limit]
+    prefix = [0] * limit
+    for i in range(1, limit):
+        matched = prefix[i - 1]
+        while matched and pattern[i] != pattern[matched]:
+            matched = prefix[matched - 1]
+        if pattern[i] == pattern[matched]:
+            matched += 1
+        prefix[i] = matched
+
+    matched = 0
+    for character in left[-limit:]:
+        while matched and (matched == limit or character != pattern[matched]):
+            matched = prefix[matched - 1]
+        if character == pattern[matched]:
+            matched += 1
+    return matched
+
+
 def serialize_chunk_size_rows(
     rows: Sequence[ChunkSizeRow], total_chunks: int,
     minimum_characters: int | None = None, maximum_characters: int | None = None,
