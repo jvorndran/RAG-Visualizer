@@ -6,7 +6,11 @@ from statistics import median
 
 import streamlit as st
 
-from unravel.services.chunk_diagnostics import get_chunk_size_rows, serialize_chunk_size_rows
+from unravel.services.chunk_diagnostics import (
+    get_chunk_boundary_overlaps,
+    get_chunk_size_rows,
+    serialize_chunk_size_rows,
+)
 from unravel.services.chunking import Chunk
 
 
@@ -28,6 +32,9 @@ def render_chunk_diagnostics(chunks: Sequence[Chunk]) -> None:
             "they are not token counts. Repeats match raw text exactly, including empty text. "
             "Source indexes are the positions reported by the chunker."
         )
+
+        if st.checkbox("Inspect adjacent chunk overlap", key="chunk_diagnostics_boundaries"):
+            render_chunk_boundary_overlaps(chunks)
 
         mode = st.selectbox(
             "Inspect by character count",
@@ -110,3 +117,32 @@ def render_chunk_diagnostics(chunks: Sequence[Chunk]) -> None:
                     fromfile=f"Chunk {index + 1}", tofile=f"Chunk {other + 1}", lineterm="",
                 ))
                 st.code(difference, language="diff")
+
+
+def render_chunk_boundary_overlaps(chunks: Sequence[Chunk]) -> None:
+    rows = get_chunk_boundary_overlaps(chunks)
+    st.caption(
+        "Longest exact suffix/prefix match at each boundary in the complete generated order. "
+        "Case, whitespace and Unicode form are preserved. Text matches do not prove shared "
+        "source positions or measure the configured overlap."
+    )
+    if not rows:
+        st.info("Generate at least two chunks to inspect adjacent boundaries.")
+        return
+    st.dataframe(rows, hide_index=True)
+    key = "chunk_diagnostics_boundary_pair"
+    choices = list(range(len(rows)))
+    if st.session_state.get(key) not in choices:
+        st.session_state[key] = choices[0]
+    selected = st.selectbox(
+        "Inspect a boundary", choices, key=key,
+        format_func=lambda i: (
+            f"Chunk {rows[i]['left_chunk']} to {rows[i]['right_chunk']} · "
+            f"{rows[i]['overlap_characters']} shared characters"
+        ),
+    )
+    row = rows[selected]
+    if row["overlap_characters"]:
+        st.code(chunks[row["right_chunk"] - 1].text[:row["overlap_characters"]], language=None)
+    else:
+        st.info("No exact suffix/prefix overlap at this boundary.")
