@@ -8,6 +8,7 @@ import streamlit as st
 
 from unravel.services.chunk_diagnostics import (
     get_chunk_boundary_overlaps,
+    get_chunk_size_distribution,
     get_chunk_size_rows,
     serialize_chunk_size_rows,
 )
@@ -32,6 +33,29 @@ def render_chunk_diagnostics(chunks: Sequence[Chunk]) -> None:
             "they are not token counts. Repeats match raw text exactly, including empty text. "
             "Source indexes are the positions reported by the chunker."
         )
+
+        if st.checkbox("Show size distribution", key="chunk_diagnostics_distribution"):
+            buckets = st.selectbox(
+                "Maximum size buckets", [5, 10, 20], index=1,
+                key="chunk_diagnostics_bins",
+            )
+            st.caption(
+                "All generated chunks, including empty chunks, grouped by raw character count. "
+                "Ranges are inclusive and equally wide, starting at zero. Empty ranges remain "
+                "visible; fewer buckets are used when sizes are small. Character thresholds "
+                "below do not filter this chart."
+            )
+            st.vega_lite_chart(get_chunk_size_distribution(chunks, buckets), {
+                "mark": "bar",
+                "encoding": {
+                    "x": {"field": "range", "type": "ordinal", "sort": None,
+                          "title": "Raw characters (inclusive)"},
+                    "y": {"field": "chunks", "type": "quantitative", "title": "Chunks",
+                          "axis": {"tickMinStep": 1}},
+                    "tooltip": [{"field": "range", "title": "Characters"},
+                                {"field": "chunks", "title": "Chunks"}],
+                },
+            })
 
         if st.checkbox("Inspect adjacent chunk overlap", key="chunk_diagnostics_boundaries"):
             render_chunk_boundary_overlaps(chunks)
