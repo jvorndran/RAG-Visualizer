@@ -26,6 +26,31 @@ class ChunkBoundaryRow(TypedDict):
     overlap_characters: int
 
 
+class ChunkSizeBin(TypedDict):
+    range: str
+    chunks: int
+
+
+def get_chunk_size_distribution(
+    chunks: Sequence[Chunk], bucket_count: int = 10,
+) -> list[ChunkSizeBin]:
+    """Count raw characters in up to bucket_count equal-width inclusive bins."""
+    if type(bucket_count) is not int or not 1 <= bucket_count <= 100:
+        raise ValueError("Bucket count must be an integer from 1 to 100.")
+    if not chunks:
+        return []
+    sizes = [len(chunk.text) for chunk in chunks]
+    span = max(sizes) + 1
+    width = (span + bucket_count - 1) // bucket_count
+    counts = [0] * ((span + width - 1) // width)
+    for size in sizes:
+        counts[size // width] += 1
+    return [
+        {"range": f"{index * width}–{(index + 1) * width - 1}", "chunks": count}
+        for index, count in enumerate(counts)
+    ]
+
+
 def get_chunk_boundary_overlaps(chunks: Sequence[Chunk]) -> list[ChunkBoundaryRow]:
     """Measure exact suffix/prefix matches between adjacent generated chunks."""
     return [
