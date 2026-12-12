@@ -31,6 +31,25 @@ class ChunkSizeBin(TypedDict):
     chunks: int
 
 
+class ChunkRepeatGroup(TypedDict):
+    first_chunk: int
+    chunks: list[int]
+    copies: int
+    characters: int
+
+
+def get_chunk_repeat_groups(chunks: Sequence[Chunk]) -> list[ChunkRepeatGroup]:
+    """Group exact raw-text copies in first-occurrence order without changing chunks."""
+    positions: dict[str, list[int]] = {}
+    for number, chunk in enumerate(chunks, start=1):
+        positions.setdefault(chunk.text, []).append(number)
+    return [
+        {"first_chunk": numbers[0], "chunks": numbers,
+         "copies": len(numbers), "characters": len(text)}
+        for text, numbers in positions.items() if len(numbers) > 1
+    ]
+
+
 def get_chunk_size_distribution(
     chunks: Sequence[Chunk], bucket_count: int = 10,
 ) -> list[ChunkSizeBin]:

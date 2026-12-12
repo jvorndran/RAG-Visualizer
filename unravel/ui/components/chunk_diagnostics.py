@@ -8,6 +8,7 @@ import streamlit as st
 
 from unravel.services.chunk_diagnostics import (
     get_chunk_boundary_overlaps,
+    get_chunk_repeat_groups,
     get_chunk_size_distribution,
     get_chunk_size_rows,
     serialize_chunk_size_rows,
@@ -59,6 +60,9 @@ def render_chunk_diagnostics(chunks: Sequence[Chunk]) -> None:
 
         if st.checkbox("Inspect adjacent chunk overlap", key="chunk_diagnostics_boundaries"):
             render_chunk_boundary_overlaps(chunks)
+
+        if st.checkbox("Inspect exact repeat groups", key="chunk_diagnostics_repeats"):
+            render_chunk_repeat_groups(chunks)
 
         mode = st.selectbox(
             "Inspect by character count",
@@ -141,6 +145,32 @@ def render_chunk_diagnostics(chunks: Sequence[Chunk]) -> None:
                     fromfile=f"Chunk {index + 1}", tofile=f"Chunk {other + 1}", lineterm="",
                 ))
                 st.code(difference, language="diff")
+
+
+def render_chunk_repeat_groups(chunks: Sequence[Chunk]) -> None:
+    groups = get_chunk_repeat_groups(chunks)
+    st.caption(
+        "Exact full-text repeats across all generated chunks, in first-occurrence order. "
+        "Case, whitespace and Unicode form are preserved; empty text can repeat. "
+        "Character thresholds below do not filter these groups."
+    )
+    if not groups:
+        st.info("No exact repeat groups in the generated chunks.")
+        return
+    st.dataframe(groups, hide_index=True)
+    choices = list(range(len(groups)))
+    key = "chunk_diagnostics_repeat_group"
+    if st.session_state.get(key) not in choices:
+        st.session_state[key] = choices[0]
+    selected = st.selectbox(
+        "Inspect a repeat group", choices, key=key,
+        format_func=lambda i: (
+            f"First chunk {groups[i]['first_chunk']} · {groups[i]['copies']} copies"
+        ),
+    )
+    group = groups[selected]
+    st.caption("Original chunk numbers: " + ", ".join(map(str, group["chunks"])))
+    st.code(chunks[group["first_chunk"] - 1].text, language=None)
 
 
 def render_chunk_boundary_overlaps(chunks: Sequence[Chunk]) -> None:
