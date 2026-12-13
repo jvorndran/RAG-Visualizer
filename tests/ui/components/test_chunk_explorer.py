@@ -221,7 +221,7 @@ def test_repeated_text_control_invalidates_exports_recovers_and_resets_with_gene
         app.button[0].click().run()
         assert serialize.call_count == 1
         previous_downloads = download.call_count
-        app.checkbox[0].check().run()
+        app.checkbox(key="chunk_explorer_repeated_text_first").check().run()
         assert not app.exception
         assert serialize.call_count == 1
         assert download.call_count == previous_downloads
@@ -238,13 +238,13 @@ def test_repeated_text_control_invalidates_exports_recovers_and_resets_with_gene
         app.text_input[0].set_value("First").run()
         assert not app.selectbox
         assert app.button[0].disabled
-        app.checkbox[0].uncheck().run()
+        app.checkbox(key="chunk_explorer_repeated_text_first").uncheck().run()
         assert app.code[0].value == "First"
-        app.checkbox[0].check().run()
+        app.checkbox(key="chunk_explorer_repeated_text_first").check().run()
         app.session_state["generation"] = "second"
         app.run()
         assert not app.exception
-        assert app.checkbox[0].value is False
+        assert app.checkbox(key="chunk_explorer_repeated_text_second").value is False
         assert len(app.selectbox[0].options) == 4
         assert "chunk_explorer_prepared_export" not in app.session_state
 
