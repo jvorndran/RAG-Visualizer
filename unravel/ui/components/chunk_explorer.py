@@ -51,6 +51,8 @@ def matching_chunk_indices(
     min_words: int = 0,
     max_words: int | None = None,
     case_sensitive: bool = False,
+    min_lines: int = 0,
+    max_lines: int | None = None,
 ) -> list[int]:
     """Return original indices matching text, size, and optional exact-repeat filters."""
     needle = query.strip() if case_sensitive else query.strip().casefold()
@@ -60,9 +62,19 @@ def matching_chunk_indices(
         [len(chunk.text.split()) for chunk in chunks]
         if min_words or max_words is not None else None
     )
+    line_counts = (
+        [len(chunk.text.splitlines()) for chunk in chunks]
+        if min_lines or max_lines is not None else None
+    )
     indices = [
         index for index, chunk in enumerate(chunks)
         if len(chunk.text) >= min_characters
+        and (
+            line_counts is None or (
+                line_counts[index] >= min_lines
+                and (max_lines is None or line_counts[index] <= max_lines)
+            )
+        )
         and (
             word_counts is None or (
                 word_counts[index] >= min_words
@@ -108,12 +120,15 @@ def serialize_chunk_selection(
     min_words: int = 0,
     max_words: int | None = None,
     case_sensitive: bool = False,
+    min_lines: int = 0,
+    max_lines: int | None = None,
 ) -> str:
     """Export matching text and offsets; exclude arbitrary metadata and configuration."""
     indices = matching_chunk_indices(
         chunks, query, min_characters, max_characters, repeated_text_only, sort_order,
         element_types, sections, pages, unique_text_only, excluded_text,
-        min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive
+        min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
+        min_lines, max_lines
     )
     payload = {
         "schema_version": 1,
@@ -125,6 +140,8 @@ def serialize_chunk_selection(
         "case_sensitive": case_sensitive,
         "min_words": min_words,
         "max_words": max_words,
+        "min_lines": min_lines,
+        "max_lines": max_lines,
         "min_characters": min_characters,
         "max_characters": max_characters,
         "repeated_text_only": repeated_text_only,
@@ -216,6 +233,22 @@ def render_chunk_explorer(
                 key=f"chunk_explorer_max_words_{state_key}",
                 help="Inclusive whitespace-delimited word count. Leave empty for no upper bound.",
             )
+        minimum_lines_column, maximum_lines_column = st.columns(2)
+        with minimum_lines_column:
+            min_lines = st.number_input(
+                "Minimum lines", min_value=0, value=0, step=1,
+                key=f"chunk_explorer_min_lines_{state_key}",
+                help=(
+                    "Inclusive raw-text line count using Python splitlines. Empty text has "
+                    "zero lines; a trailing line break adds no extra line."
+                ),
+            ) or 0
+        with maximum_lines_column:
+            max_lines = st.number_input(
+                "Maximum lines", min_value=0, value=None, step=1, placeholder="No limit",
+                key=f"chunk_explorer_max_lines_{state_key}",
+                help="Inclusive raw-text line count. Leave empty for no upper bound.",
+            )
         repeated_text_only = st.checkbox(
             "Repeated text only",
             key=f"chunk_explorer_repeated_text_{state_key}",
@@ -286,9 +319,14 @@ def render_chunk_explorer(
             or prepared.get("min_words", 0) != min_words
             or prepared.get("max_words") != max_words
             or prepared.get("case_sensitive", False) != case_sensitive
+            or prepared.get("min_lines", 0) != min_lines
+            or prepared.get("max_lines") != max_lines
         ):
             st.session_state.pop(export_key)
             prepared = None
+        if max_lines is not None and min_lines > max_lines:
+            st.error("Minimum lines must not exceed maximum lines.")
+            return
         if max_words is not None and min_words > max_words:
             st.error("Minimum words must not exceed maximum words.")
             return
@@ -301,7 +339,8 @@ def render_chunk_explorer(
         indices = matching_chunk_indices(
             chunks, query, min_characters, max_characters, repeated_text_only, sort_order,
             element_types, sections, pages, unique_text_only, excluded_text,
-            min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive
+            min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
+            min_lines, max_lines
         )
         st.caption(
             f"{len(indices)} of {len(chunks)} chunks match. Original chunk numbers are retained."
@@ -328,11 +367,13 @@ def render_chunk_explorer(
                 "min_words": min_words,
                 "max_words": max_words,
                 "case_sensitive": case_sensitive,
+                "min_lines": min_lines,
+                "max_lines": max_lines,
                 "data": serialize_chunk_selection(
                     chunks, query, document_name, min_characters, max_characters,
                     repeated_text_only, sort_order, element_types, sections, pages,
                     unique_text_only, excluded_text, min_chunk_number, max_chunk_number,
-                    min_words, max_words, case_sensitive
+                    min_words, max_words, case_sensitive, min_lines, max_lines
                 ),
                 "text_data": serialize_chunk_text(chunks, indices),
             }
@@ -361,7 +402,8 @@ def render_chunk_explorer(
         selection = json.dumps([
             query, min_characters, max_characters, repeated_text_only, sort_order,
             element_types, sections, pages, unique_text_only, excluded_text,
-            min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive
+            min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
+            min_lines, max_lines
         ])
         query_key = hashlib.sha256(selection.encode("utf-8")).hexdigest()[:16]
         selected = st.selectbox(
