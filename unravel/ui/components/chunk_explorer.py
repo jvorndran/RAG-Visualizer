@@ -53,10 +53,12 @@ def matching_chunk_indices(
     case_sensitive: bool = False,
     min_lines: int = 0,
     max_lines: int | None = None,
+    all_search_terms: bool = False,
 ) -> list[int]:
     """Return original indices matching text, size, and optional exact-repeat filters."""
     needle = query.strip() if case_sensitive else query.strip().casefold()
     excluded_needle = excluded_text.strip() if case_sensitive else excluded_text.strip().casefold()
+    needles = needle.split() if all_search_terms else [needle]
     text_counts = Counter(chunk.text for chunk in chunks) if repeated_text_only else None
     word_counts = (
         [len(chunk.text.split()) for chunk in chunks]
@@ -84,7 +86,8 @@ def matching_chunk_indices(
         and index + 1 >= min_chunk_number
         and (max_chunk_number is None or index + 1 <= max_chunk_number)
         and (max_characters is None or len(chunk.text) <= max_characters)
-        and needle in (chunk.text if case_sensitive else chunk.text.casefold())
+        and all(term in (chunk.text if case_sensitive else chunk.text.casefold())
+                for term in needles)
         and (not excluded_needle or excluded_needle not in (
             chunk.text if case_sensitive else chunk.text.casefold()
         ))
@@ -122,13 +125,14 @@ def serialize_chunk_selection(
     case_sensitive: bool = False,
     min_lines: int = 0,
     max_lines: int | None = None,
+    all_search_terms: bool = False,
 ) -> str:
     """Export matching text and offsets; exclude arbitrary metadata and configuration."""
     indices = matching_chunk_indices(
         chunks, query, min_characters, max_characters, repeated_text_only, sort_order,
         element_types, sections, pages, unique_text_only, excluded_text,
         min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
-        min_lines, max_lines
+        min_lines, max_lines, all_search_terms
     )
     payload = {
         "schema_version": 1,
@@ -138,6 +142,7 @@ def serialize_chunk_selection(
         "min_chunk_number": min_chunk_number,
         "max_chunk_number": max_chunk_number,
         "case_sensitive": case_sensitive,
+        "all_search_terms": all_search_terms,
         "min_words": min_words,
         "max_words": max_words,
         "min_lines": min_lines,
@@ -192,6 +197,14 @@ def render_chunk_explorer(
             "Case-sensitive text matching",
             key=f"chunk_explorer_case_sensitive_{state_key}",
             help="Match case in search and exclusion. Off by default; no Unicode normalization.",
+        )
+        all_search_terms = st.checkbox(
+            "Match all search terms",
+            key=f"chunk_explorer_all_search_terms_{state_key}",
+            help=(
+                "Split search text on whitespace and require every literal substring, in any "
+                "order. Case matching follows the control above. Exclusion stays one substring."
+            ),
         )
         minimum_column, maximum_column = st.columns(2)
         with minimum_column:
@@ -318,6 +331,7 @@ def render_chunk_explorer(
             or prepared.get("max_chunk_number") != max_chunk_number
             or prepared.get("min_words", 0) != min_words
             or prepared.get("max_words") != max_words
+            or prepared.get("all_search_terms", False) != all_search_terms
             or prepared.get("case_sensitive", False) != case_sensitive
             or prepared.get("min_lines", 0) != min_lines
             or prepared.get("max_lines") != max_lines
@@ -340,7 +354,7 @@ def render_chunk_explorer(
             chunks, query, min_characters, max_characters, repeated_text_only, sort_order,
             element_types, sections, pages, unique_text_only, excluded_text,
             min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
-            min_lines, max_lines
+            min_lines, max_lines, all_search_terms
         )
         st.caption(
             f"{len(indices)} of {len(chunks)} chunks match. Original chunk numbers are retained."
@@ -367,13 +381,14 @@ def render_chunk_explorer(
                 "min_words": min_words,
                 "max_words": max_words,
                 "case_sensitive": case_sensitive,
+                "all_search_terms": all_search_terms,
                 "min_lines": min_lines,
                 "max_lines": max_lines,
                 "data": serialize_chunk_selection(
                     chunks, query, document_name, min_characters, max_characters,
                     repeated_text_only, sort_order, element_types, sections, pages,
                     unique_text_only, excluded_text, min_chunk_number, max_chunk_number,
-                    min_words, max_words, case_sensitive, min_lines, max_lines
+                    min_words, max_words, case_sensitive, min_lines, max_lines, all_search_terms
                 ),
                 "text_data": serialize_chunk_text(chunks, indices),
             }
@@ -403,7 +418,7 @@ def render_chunk_explorer(
             query, min_characters, max_characters, repeated_text_only, sort_order,
             element_types, sections, pages, unique_text_only, excluded_text,
             min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
-            min_lines, max_lines
+            min_lines, max_lines, all_search_terms
         ])
         query_key = hashlib.sha256(selection.encode("utf-8")).hexdigest()[:16]
         selected = st.selectbox(
