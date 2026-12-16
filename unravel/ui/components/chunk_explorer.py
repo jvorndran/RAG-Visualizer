@@ -62,11 +62,13 @@ def matching_chunk_indices(
     text_counts = Counter(chunk.text for chunk in chunks) if repeated_text_only else None
     word_counts = (
         [len(chunk.text.split()) for chunk in chunks]
-        if min_words or max_words is not None else None
+        if min_words or max_words is not None
+        or sort_order in ("Fewest words first", "Most words first") else None
     )
     line_counts = (
         [len(chunk.text.splitlines()) for chunk in chunks]
-        if min_lines or max_lines is not None else None
+        if min_lines or max_lines is not None
+        or sort_order in ("Fewest lines first", "Most lines first") else None
     )
     indices = [
         index for index, chunk in enumerate(chunks)
@@ -105,6 +107,10 @@ def matching_chunk_indices(
         indices.sort(key=lambda index: len(chunks[index].text))
     elif sort_order == "Longest first":
         indices.sort(key=lambda index: -len(chunks[index].text))
+    elif sort_order in ("Fewest words first", "Most words first"):
+        indices.sort(key=lambda index: word_counts[index], reverse=sort_order == "Most words first")
+    elif sort_order in ("Fewest lines first", "Most lines first"):
+        indices.sort(key=lambda index: line_counts[index], reverse=sort_order == "Most lines first")
     return indices
 
 
@@ -308,10 +314,16 @@ def render_chunk_explorer(
         )
         sort_order = st.radio(
             "Order matching chunks",
-            options=["Original order", "Shortest first", "Longest first"],
+            options=[
+                "Original order", "Shortest first", "Longest first",
+                "Fewest words first", "Most words first", "Fewest lines first", "Most lines first",
+            ],
             horizontal=True,
             key=f"chunk_explorer_sort_{state_key}",
-            help="Sort by raw character count; ties retain original chunk order.",
+            help=(
+                "Sort by raw characters, whitespace-delimited words, or splitlines counts. "
+                "Ties retain original chunk order; downloads use the selected order."
+            ),
         )
         export_key = "chunk_explorer_prepared_export"
         prepared = st.session_state.get(export_key)
