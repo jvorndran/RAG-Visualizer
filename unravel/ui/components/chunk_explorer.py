@@ -59,7 +59,11 @@ def matching_chunk_indices(
     needle = query.strip() if case_sensitive else query.strip().casefold()
     excluded_needle = excluded_text.strip() if case_sensitive else excluded_text.strip().casefold()
     needles = needle.split() if all_search_terms else [needle]
-    text_counts = Counter(chunk.text for chunk in chunks) if repeated_text_only else None
+    text_counts = (
+        Counter(chunk.text for chunk in chunks)
+        if repeated_text_only or sort_order in ("Most repeated first", "Least repeated first")
+        else None
+    )
     word_counts = (
         [len(chunk.text.split()) for chunk in chunks]
         if min_words or max_words is not None
@@ -93,7 +97,7 @@ def matching_chunk_indices(
         and (not excluded_needle or excluded_needle not in (
             chunk.text if case_sensitive else chunk.text.casefold()
         ))
-        and (text_counts is None or text_counts[chunk.text] > 1)
+        and (not repeated_text_only or text_counts[chunk.text] > 1)
         and (not element_types or chunk_element_types(chunk).intersection(element_types))
         and (not sections or chunk_sections(chunk).intersection(sections))
         and (not pages or chunk_pages(chunk).intersection(pages))
@@ -111,6 +115,11 @@ def matching_chunk_indices(
         indices.sort(key=lambda index: word_counts[index], reverse=sort_order == "Most words first")
     elif sort_order in ("Fewest lines first", "Most lines first"):
         indices.sort(key=lambda index: line_counts[index], reverse=sort_order == "Most lines first")
+    elif sort_order in ("Most repeated first", "Least repeated first"):
+        indices.sort(
+            key=lambda index: text_counts[chunks[index].text],
+            reverse=sort_order == "Most repeated first",
+        )
     return indices
 
 
@@ -317,11 +326,13 @@ def render_chunk_explorer(
             options=[
                 "Original order", "Shortest first", "Longest first",
                 "Fewest words first", "Most words first", "Fewest lines first", "Most lines first",
+                "Most repeated first", "Least repeated first",
             ],
             horizontal=True,
             key=f"chunk_explorer_sort_{state_key}",
             help=(
                 "Sort by raw characters, whitespace-delimited words, or splitlines counts. "
+                "Repetition counts exact raw text across all generated chunks, before filters. "
                 "Ties retain original chunk order; downloads use the selected order."
             ),
         )
