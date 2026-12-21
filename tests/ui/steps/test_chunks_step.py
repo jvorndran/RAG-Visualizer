@@ -112,6 +112,25 @@ def test_text_explorer_rerun_keeps_generated_chunks_and_cache(chunks_app_script)
         assert exported["chunks"][0]["chunk_number"] == 2
 
 
+def test_source_alignment_inspects_applied_parsed_text(chunks_app_script):
+    chunks = [Chunk(text="test", metadata={}, start_index=7, end_index=11)]
+    script = chunks_app_script.replace(
+        'st.session_state.doc_name = None', 'st.session_state.doc_name = "test.pdf"'
+    )
+    with (
+        patch("unravel.ui.steps.chunks.load_parsed_text", return_value="Parsed test source"),
+        patch("unravel.ui.steps.chunks.get_chunks", return_value=chunks) as generate,
+    ):
+        app = AppTest.from_string(script).run(timeout=30)
+        toggle = next(widget for widget in app.checkbox
+                      if widget.label == "Compare selected chunk with source text")
+        toggle.check().run(timeout=30)
+        assert not app.exception
+        assert any("matches the reported source slice exactly" in item.value for item in app.info)
+        generate.assert_called_once()
+        assert app.session_state["chunks"] == chunks
+
+
 def test_repeated_text_inspection_preserves_pipeline_chunks_and_diagnostics(chunks_app_script):
     chunks = [
         Chunk(text="Unique", metadata={}, start_index=0, end_index=6),
