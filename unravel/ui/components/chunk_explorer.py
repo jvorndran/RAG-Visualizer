@@ -3,6 +3,7 @@
 import hashlib
 import json
 from collections import Counter
+from difflib import unified_diff
 from typing import Any
 
 import streamlit as st
@@ -202,7 +203,8 @@ def serialize_chunk_text(chunks: list[Any], indices: list[int]) -> str:
 
 
 def render_chunk_explorer(
-    chunks: list[Any], state_key: str, document_name: str | None = None
+    chunks: list[Any], state_key: str, document_name: str | None = None,
+    source_text: str | None = None,
 ) -> None:
     """Inspect complete raw text, source offsets, and metadata for matching chunks."""
     with st.expander("Explore chunk text", expanded=False):
@@ -508,3 +510,36 @@ def render_chunk_explorer(
             st.code(chunk.text, language=None)
             if index == selected:
                 st.json(chunk.metadata, expanded=False)
+
+        if source_text is not None and st.checkbox(
+            "Compare selected chunk with source text",
+            key=f"chunk_explorer_source_{state_key}",
+            help="Inspect the parsed source at the selected chunk's reported character offsets.",
+        ):
+            render_chunk_source_alignment(chunks[selected], selected + 1, source_text, state_key)
+
+
+def render_chunk_source_alignment(
+    chunk: Any, chunk_number: int, source_text: str, state_key: str,
+) -> None:
+    start, end = chunk.start_index, chunk.end_index
+    if type(start) is not int or type(end) is not int or not 0 <= start <= end <= len(source_text):
+        st.warning("Reported offsets are outside the parsed source or are not valid integers.")
+        return
+    source_slice = source_text[start:end]
+    st.caption(
+        f"Parsed source slice for chunk {chunk_number}: [{start}, {end}) · "
+        "zero-based character offsets, end excluded. Offsets are used as reported; "
+        "the chunker may normalize text or report approximate positions."
+    )
+    st.code(source_slice, language=None)
+    if source_slice == chunk.text:
+        st.info("Chunk text matches the reported source slice exactly.")
+        return
+    st.info("Chunk text differs from the reported source slice.")
+    if st.checkbox("Show source line differences", key=f"chunk_explorer_source_diff_{state_key}"):
+        difference = "\n".join(unified_diff(
+            source_slice.split("\n"), chunk.text.split("\n"),
+            fromfile="Reported source slice", tofile=f"Chunk {chunk_number}", lineterm="",
+        ))
+        st.code(difference, language="diff")

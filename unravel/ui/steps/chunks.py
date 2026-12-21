@@ -317,7 +317,9 @@ def render_chunks_step() -> None:
         st.session_state["chunk_display_cache_key"] = display_cache_key
         st.session_state["chunk_display_data"] = chunk_display_data
 
-    render_chunk_explorer(chunks, st.session_state.get("chunks_cache_key", ""), selected_doc)
+    render_chunk_explorer(
+        chunks, st.session_state.get("chunks_cache_key", ""), selected_doc, source_text=source_text
+    )
     render_chunk_diagnostics(chunks)
 
     view_mode = ui.tabs(
