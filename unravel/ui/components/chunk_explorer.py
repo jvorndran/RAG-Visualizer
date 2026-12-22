@@ -533,6 +533,21 @@ def render_chunk_source_alignment(
         "the chunker may normalize text or report approximate positions."
     )
     st.code(source_slice, language=None)
+    context = st.number_input(
+        "Source context characters on each side", min_value=0, max_value=1000, value=0, step=1,
+        key=f"chunk_explorer_source_context_{state_key}",
+        help=(
+            "Show up to 1,000 raw characters before and after the reported slice. "
+            "Zero hides context."
+        ),
+    )
+    if context:
+        before_start = max(0, start - context)
+        after_end = min(len(source_text), end + context)
+        st.caption(f"Source before chunk {chunk_number}: [{before_start}, {start})")
+        st.code(source_text[before_start:start], language=None)
+        st.caption(f"Source after chunk {chunk_number}: [{end}, {after_end})")
+        st.code(source_text[end:after_end], language=None)
     if source_slice == chunk.text:
         st.info("Chunk text matches the reported source slice exactly.")
         return
