@@ -65,6 +65,8 @@ def matching_chunk_indices(
     all_search_terms: bool = False,
     min_occurrences: int = 1,
     max_occurrences: int | None = None,
+    min_source_start: int | None = None,
+    max_source_start: int | None = None,
 ) -> list[int]:
     """Return original indices matching text, size, and optional exact-repeat filters."""
     needle = query.strip() if case_sensitive else query.strip().casefold()
@@ -86,9 +88,18 @@ def matching_chunk_indices(
         if min_lines or max_lines is not None
         or sort_order in ("Fewest lines first", "Most lines first") else None
     )
+    source_starts = (
+        [chunk_source_start(chunk) for chunk in chunks]
+        if min_source_start is not None or max_source_start is not None else None
+    )
     indices = [
         index for index, chunk in enumerate(chunks)
         if len(chunk.text) >= min_characters
+        and (source_starts is None or (
+            source_starts[index] is not None
+            and (min_source_start is None or source_starts[index] >= min_source_start)
+            and (max_source_start is None or source_starts[index] <= max_source_start)
+        ))
         and (
             line_counts is None or (
                 line_counts[index] >= min_lines
@@ -166,13 +177,16 @@ def serialize_chunk_selection(
     all_search_terms: bool = False,
     min_occurrences: int = 1,
     max_occurrences: int | None = None,
+    min_source_start: int | None = None,
+    max_source_start: int | None = None,
 ) -> str:
     """Export matching text and offsets; exclude arbitrary metadata and configuration."""
     indices = matching_chunk_indices(
         chunks, query, min_characters, max_characters, repeated_text_only, sort_order,
         element_types, sections, pages, unique_text_only, excluded_text,
         min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
-        min_lines, max_lines, all_search_terms, min_occurrences, max_occurrences
+        min_lines, max_lines, all_search_terms, min_occurrences, max_occurrences,
+        min_source_start, max_source_start
     )
     payload = {
         "schema_version": 1,
@@ -185,6 +199,8 @@ def serialize_chunk_selection(
         "all_search_terms": all_search_terms,
         "min_occurrences": min_occurrences,
         "max_occurrences": max_occurrences,
+        "min_source_start": min_source_start,
+        "max_source_start": max_source_start,
         "min_words": min_words,
         "max_words": max_words,
         "min_lines": min_lines,
@@ -275,6 +291,25 @@ def render_chunk_explorer(
                 value=None, step=1, placeholder="Through last chunk",
                 key=f"chunk_explorer_last_number_{state_key}",
                 help="Inclusive original chunk number. Leave empty for the document end.",
+            )
+        minimum_source_column, maximum_source_column = st.columns(2)
+        with minimum_source_column:
+            min_source_start = st.number_input(
+                "Minimum source start", min_value=0, value=None, step=1,
+                placeholder="No limit", key=f"chunk_explorer_min_source_start_{state_key}",
+                help=(
+                    "Inclusive reported start offset in zero-based characters; "
+                    "no source-length check."
+                ),
+            )
+        with maximum_source_column:
+            max_source_start = st.number_input(
+                "Maximum source start", min_value=0, value=None, step=1,
+                placeholder="No limit", key=f"chunk_explorer_max_source_start_{state_key}",
+                help=(
+                    "Inclusive start offset. Active bounds exclude invalid "
+                    "or reversed integer spans."
+                ),
             )
         minimum_words_column, maximum_words_column = st.columns(2)
         with minimum_words_column:
@@ -401,11 +436,17 @@ def render_chunk_explorer(
             or prepared.get("case_sensitive", False) != case_sensitive
             or prepared.get("min_occurrences", 1) != min_occurrences
             or prepared.get("max_occurrences") != max_occurrences
+            or prepared.get("min_source_start") != min_source_start
+            or prepared.get("max_source_start") != max_source_start
             or prepared.get("min_lines", 0) != min_lines
             or prepared.get("max_lines") != max_lines
         ):
             st.session_state.pop(export_key)
             prepared = None
+        if (min_source_start is not None and max_source_start is not None
+                and min_source_start > max_source_start):
+            st.error("Minimum source start must not exceed maximum source start.")
+            return
         if max_occurrences is not None and min_occurrences > max_occurrences:
             st.error("Minimum occurrences must not exceed maximum occurrences.")
             return
@@ -425,7 +466,8 @@ def render_chunk_explorer(
             chunks, query, min_characters, max_characters, repeated_text_only, sort_order,
             element_types, sections, pages, unique_text_only, excluded_text,
             min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
-            min_lines, max_lines, all_search_terms, min_occurrences, max_occurrences
+            min_lines, max_lines, all_search_terms, min_occurrences, max_occurrences,
+            min_source_start, max_source_start
         )
         st.caption(
             f"{len(indices)} of {len(chunks)} chunks match. Original chunk numbers are retained."
@@ -455,6 +497,8 @@ def render_chunk_explorer(
                 "all_search_terms": all_search_terms,
                 "min_occurrences": min_occurrences,
                 "max_occurrences": max_occurrences,
+                "min_source_start": min_source_start,
+                "max_source_start": max_source_start,
                 "min_lines": min_lines,
                 "max_lines": max_lines,
                 "data": serialize_chunk_selection(
@@ -462,7 +506,7 @@ def render_chunk_explorer(
                     repeated_text_only, sort_order, element_types, sections, pages,
                     unique_text_only, excluded_text, min_chunk_number, max_chunk_number,
                     min_words, max_words, case_sensitive, min_lines, max_lines, all_search_terms,
-                    min_occurrences, max_occurrences
+                    min_occurrences, max_occurrences, min_source_start, max_source_start
                 ),
                 "text_data": serialize_chunk_text(chunks, indices),
             }
@@ -492,7 +536,8 @@ def render_chunk_explorer(
             query, min_characters, max_characters, repeated_text_only, sort_order,
             element_types, sections, pages, unique_text_only, excluded_text,
             min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
-            min_lines, max_lines, all_search_terms, min_occurrences, max_occurrences
+            min_lines, max_lines, all_search_terms, min_occurrences, max_occurrences,
+            min_source_start, max_source_start
         ])
         query_key = hashlib.sha256(selection.encode("utf-8")).hexdigest()[:16]
         selected = st.selectbox(
