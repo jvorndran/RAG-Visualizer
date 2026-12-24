@@ -38,6 +38,14 @@ def chunk_pages(chunk: Any) -> set[int]:
     return {page for page in values if type(page) is int and page > 0}
 
 
+def chunk_source_start(chunk: Any) -> int | None:
+    """Read a nonnegative integer start only when the reported span is ordered."""
+    start, end = getattr(chunk, "start_index", None), getattr(chunk, "end_index", None)
+    if type(start) is int and type(end) is int and 0 <= start <= end:
+        return start
+    return None
+
+
 def matching_chunk_indices(
     chunks: list[Any], query: str, min_characters: int = 0, max_characters: int | None = None,
     repeated_text_only: bool = False,
@@ -128,6 +136,13 @@ def matching_chunk_indices(
             key=lambda index: text_counts[chunks[index].text],
             reverse=sort_order == "Most repeated first",
         )
+    elif sort_order in ("Earliest source position first", "Latest source position first"):
+        positions = {index: chunk_source_start(chunks[index]) for index in indices}
+        direction = -1 if sort_order == "Latest source position first" else 1
+        indices.sort(key=lambda index: (
+            positions[index] is None,
+            direction * positions[index] if positions[index] is not None else 0,
+        ))
     return indices
 
 
@@ -353,12 +368,14 @@ def render_chunk_explorer(
                 "Original order", "Shortest first", "Longest first",
                 "Fewest words first", "Most words first", "Fewest lines first", "Most lines first",
                 "Most repeated first", "Least repeated first",
+                "Earliest source position first", "Latest source position first",
             ],
             horizontal=True,
             key=f"chunk_explorer_sort_{state_key}",
             help=(
                 "Sort by raw characters, whitespace-delimited words, or splitlines counts. "
                 "Repetition counts exact raw text across all generated chunks, before filters. "
+                "Source positions use reported integer spans; invalid spans sort last. "
                 "Ties retain original chunk order; downloads use the selected order."
             ),
         )
