@@ -60,3 +60,20 @@ render_chunk_explorer(chunks, st.session_state.get('generation', 'first'))
         app.run()
         assert not app.checkbox(key='chunk_explorer_whole_words_next').value
         assert not app.exception
+
+
+def test_casefold_expansions_cannot_create_word_boundaries_or_partial_character_matches():
+    texts = ['İstanbul', 'stanbul', 'Straße', 'ß', 'ﬀ', 'xa a a']
+    chunks = [SimpleNamespace(text=t, start_index=i, end_index=i+len(t), metadata={})
+              for i, t in enumerate(texts)]
+    assert matching_chunk_indices(chunks, 'stanbul', whole_words=True) == [1]
+    assert matching_chunk_indices(chunks, 'İSTANBUL', whole_words=True) == [0]
+    assert matching_chunk_indices(chunks, 'i', whole_words=True) == []
+    assert matching_chunk_indices(chunks, 's', whole_words=True) == []
+    assert matching_chunk_indices(chunks, 'f', whole_words=True) == []
+    assert matching_chunk_indices(chunks, 'ss', whole_words=True) == [3]
+    assert matching_chunk_indices(chunks, 'ff', whole_words=True) == [4]
+    assert matching_chunk_indices(chunks, 'strasse', whole_words=True) == [2]
+    assert matching_chunk_indices(chunks, 'a a', whole_words=True) == [5]
+    output = json.loads(serialize_chunk_selection(chunks, 'stanbul', None, whole_words=True))
+    assert [c['chunk_number'] for c in output['chunks']] == [2]

@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import re
 from collections import Counter
 from difflib import unified_diff
 from typing import Any
@@ -75,11 +74,6 @@ def matching_chunk_indices(
     needle = query.strip() if case_sensitive else query.strip().casefold()
     excluded_needle = excluded_text.strip() if case_sensitive else excluded_text.strip().casefold()
     needles = needle.split() if all_search_terms or any_search_terms else [needle]
-    match_terms = any if any_search_terms and not all_search_terms and needles else all
-    word_patterns = (
-        [re.compile(rf"(?<!\w){re.escape(term)}(?!\w)") for term in needles]
-        if whole_words and needle else None
-    )
     text_counts = (
         Counter(chunk.text for chunk in chunks)
         if repeated_text_only or min_occurrences > 1 or max_occurrences is not None
@@ -123,14 +117,9 @@ def matching_chunk_indices(
         and index + 1 >= min_chunk_number
         and (max_chunk_number is None or index + 1 <= max_chunk_number)
         and (max_characters is None or len(chunk.text) <= max_characters)
-        and (
-            match_terms(pattern.search(
-                chunk.text if case_sensitive else chunk.text.casefold()
-            ) is not None for pattern in word_patterns)
-            if word_patterns is not None else match_terms(
-                term in (chunk.text if case_sensitive else chunk.text.casefold())
-                for term in needles
-            )
+        and matches_chunk_search(
+            chunk.text, needles, case_sensitive, whole_words,
+            any_search_terms and not all_search_terms,
         )
         and (not excluded_needle or excluded_needle not in (
             chunk.text if case_sensitive else chunk.text.casefold()
@@ -170,6 +159,38 @@ def matching_chunk_indices(
             direction * positions[index] if positions[index] is not None else 0,
         ))
     return indices
+
+
+def matches_chunk_search(
+    text: str, terms: list[str], case_sensitive: bool, whole_words: bool, any_term: bool,
+) -> bool:
+    """Compare folded text while checking word boundaries in the original string."""
+    comparison = text if case_sensitive else text.casefold()
+    match_terms = any if any_term and terms else all
+    if not whole_words:
+        return match_terms(term in comparison for term in terms)
+    original_positions = {0: 0}
+    folded_end = 0
+    for original_end, character in enumerate(text, 1):
+        folded_end += len(character if case_sensitive else character.casefold())
+        original_positions[folded_end] = original_end
+
+    def matches_term(term: str) -> bool:
+        if not term:
+            return True
+        start = comparison.find(term)
+        while start != -1:
+            original_start = original_positions.get(start)
+            original_end = original_positions.get(start + len(term))
+            if original_start is not None and original_end is not None:
+                before = text[original_start - 1] if original_start else ""
+                after = text[original_end] if original_end < len(text) else ""
+                if not (before.isalnum() or before == "_" or after.isalnum() or after == "_"):
+                    return True
+            start = comparison.find(term, start + 1)
+        return False
+
+    return match_terms(matches_term(term) for term in terms)
 
 
 def serialize_chunk_selection(
@@ -289,8 +310,8 @@ def render_chunk_explorer(
             "Match whole words",
             key=f"chunk_explorer_whole_words_{state_key}",
             help=(
-                "Require search phrases or terms to have no adjacent Unicode letter, digit "
-                "or underscore. Search text stays literal. Exclusion stays a substring."
+                "Require search phrases or terms to have no adjacent Unicode alphanumeric "
+                "character or underscore in the original text. Exclusion stays a substring."
             ),
         )
         all_search_terms = search_mode == "All terms"
