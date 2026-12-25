@@ -39,7 +39,7 @@ render_chunk_explorer(chunks, st.session_state.get('generation', 'first'))
     with patch('unravel.ui.components.chunk_explorer.st.download_button'):
         app = AppTest.from_string(script).run(timeout=30)
         app.button[0].click().run()
-        app.radio[0].set_value('Earliest source position first').run()
+        app.radio(key="chunk_explorer_sort_first").set_value('Earliest source position first').run()
         assert 'chunk_explorer_prepared_export' not in app.session_state
         assert app.selectbox[0].options[0].startswith('Chunk 2')
         app.button[0].click().run()
@@ -48,5 +48,5 @@ render_chunk_explorer(chunks, st.session_state.get('generation', 'first'))
         assert json.loads(prepared['data'])['sort_order'] == 'Earliest source position first'
         app.session_state['generation'] = 'next'
         app.run()
-        assert app.radio[0].value == 'Original order'
+        assert app.radio(key="chunk_explorer_sort_next").value == 'Original order'
         assert not app.exception

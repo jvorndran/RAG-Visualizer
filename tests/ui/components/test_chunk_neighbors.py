@@ -45,7 +45,7 @@ def test_neighbors_use_original_order_despite_filters_and_preserve_downloads():
 def test_neighbor_window_clips_to_document_edges_after_sorting_and_resets():
     app = AppTest.from_string(SCRIPT).run(timeout=30)
     assert app.number_input(key="chunk_explorer_neighbors_first").value == 0
-    app.radio[0].set_value("Longest first").run()
+    app.radio(key="chunk_explorer_sort_first").set_value("Longest first").run()
     assert app.selectbox[0].value == 5
     app.number_input(key="chunk_explorer_neighbors_first").set_value(3).run()
     assert [code.value for code in app.code] == [
