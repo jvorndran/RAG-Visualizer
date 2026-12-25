@@ -177,7 +177,7 @@ def test_sort_control_invalidates_exports_and_resets_for_a_new_generation():
         app = AppTest.from_string(SCRIPT).run()
         app.button[0].click().run()
         previous_downloads = download.call_count
-        app.radio[0].set_value("Longest first").run()
+        app.radio(key="chunk_explorer_sort_first").set_value("Longest first").run()
         assert not app.exception
         assert app.selectbox[0].value == 2
         assert "Chunk 3" in app.selectbox[0].options[0]
@@ -193,11 +193,11 @@ def test_sort_control_invalidates_exports_and_resets_for_a_new_generation():
         assert app.button[0].disabled
         app.text_input[0].set_value("").run()
         assert app.selectbox[0].value == 2
-        app.radio[0].set_value("Shortest first").run()
+        app.radio(key="chunk_explorer_sort_first").set_value("Shortest first").run()
         assert app.selectbox[0].value == 0
         app.session_state["generation"] = "second"
         app.run()
-        assert app.radio[0].value == "Original order"
+        assert app.radio(key="chunk_explorer_sort_second").value == "Original order"
         assert app.selectbox[0].value == 0
         assert "chunk_explorer_prepared_export" not in app.session_state
 

@@ -49,7 +49,7 @@ render_chunk_explorer(chunks, st.session_state.get('generation', 'first'))
         app = AppTest.from_string(script).run(timeout=30)
         app.button[0].click().run()
         calls = download.call_count
-        app.radio[0].set_value('Most repeated first').run()
+        app.radio(key="chunk_explorer_sort_first").set_value('Most repeated first').run()
         assert not app.exception
         assert download.call_count == calls
         assert 'chunk_explorer_prepared_export' not in app.session_state
@@ -58,10 +58,10 @@ render_chunk_explorer(chunks, st.session_state.get('generation', 'first'))
         prepared = app.session_state['chunk_explorer_prepared_export']
         assert [r['chunk_number'] for r in json.loads(prepared['data'])['chunks']] == [2, 3, 1]
         assert prepared['text_data'].startswith('Chunk 2\n\nrepeat')
-        app.radio[0].set_value('Least repeated first').run()
+        app.radio(key="chunk_explorer_sort_first").set_value('Least repeated first').run()
         assert 'chunk_explorer_prepared_export' not in app.session_state
         assert app.selectbox[0].options[0].startswith('Chunk 1 ')
         app.session_state['generation'] = 'next'
         app.run()
-        assert app.radio[0].value == 'Original order'
+        assert app.radio(key="chunk_explorer_sort_next").value == 'Original order'
         assert not app.exception

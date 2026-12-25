@@ -36,7 +36,7 @@ def test_text_download_prepares_explicitly_tracks_filters_and_resets():
         assert not app.exception
         download.assert_not_called()
         app.text_input[0].set_value("é").run()
-        app.radio[0].set_value("Longest first").run()
+        app.radio(key="chunk_explorer_sort_first").set_value("Longest first").run()
         app.button[0].click().run()
         assert not app.exception
         calls = {call.args[0]: call.kwargs for call in download.call_args_list}

@@ -47,15 +47,15 @@ chunks = [SimpleNamespace(text=t, start_index=i, end_index=i+len(t), metadata={}
           for i, t in enumerate(["alpha beta", "beta alpha", "alpha"])]
 render_chunk_explorer(chunks, st.session_state.get("generation", "first"))
 '''
-    key = "chunk_explorer_all_search_terms_first"
+    key = "chunk_explorer_search_mode_first"
     with patch("unravel.ui.components.chunk_explorer.st.download_button") as download:
         app = AppTest.from_string(script).run(timeout=30)
-        assert not app.checkbox(key=key).value
+        assert app.radio(key=key).value == "Literal phrase"
         app.text_input[0].set_value("alpha beta").run()
         assert len(app.selectbox[0].options) == 1
         app.button[0].click().run()
         calls = download.call_count
-        app.checkbox(key=key).check().run()
+        app.radio(key=key).set_value("All terms").run()
         assert download.call_count == calls
         assert len(app.selectbox[0].options) == 2
         assert "chunk_explorer_prepared_export" not in app.session_state
@@ -63,10 +63,10 @@ render_chunk_explorer(chunks, st.session_state.get("generation", "first"))
         payload = json.loads(download.call_args.kwargs["data"])
         assert payload["all_search_terms"] is True
         assert [r["chunk_number"] for r in payload["chunks"]] == [1, 2]
-        app.checkbox(key=key).uncheck().run()
+        app.radio(key=key).set_value("Literal phrase").run()
         assert "chunk_explorer_prepared_export" not in app.session_state
-        app.checkbox(key=key).check().run()
+        app.radio(key=key).set_value("All terms").run()
         app.session_state["generation"] = "next"
         app.run()
-        assert not app.checkbox(key="chunk_explorer_all_search_terms_next").value
+        assert app.radio(key="chunk_explorer_search_mode_next").value == "Literal phrase"
         assert not app.exception
