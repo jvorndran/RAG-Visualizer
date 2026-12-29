@@ -151,6 +151,8 @@ def matching_chunk_indices(
             key=lambda index: text_counts[chunks[index].text],
             reverse=sort_order == "Most repeated first",
         )
+    elif sort_order in ("Text ascending", "Text descending"):
+        indices.sort(key=lambda index: chunks[index].text, reverse=sort_order == "Text descending")
     elif sort_order in ("Earliest source position first", "Latest source position first"):
         positions = {index: chunk_source_start(chunks[index]) for index in indices}
         direction = -1 if sort_order == "Latest source position first" else 1
@@ -271,6 +273,23 @@ def serialize_chunk_selection(
 def serialize_chunk_text(chunks: list[Any], indices: list[int]) -> str:
     """Bundle full raw text in inspection order with original chunk numbers."""
     return "\n\n---\n\n".join(f"Chunk {index + 1}\n\n{chunks[index].text}" for index in indices)
+
+
+def serialize_chunk_jsonl(
+    chunks: list[Any], indices: list[int], document_name: str | None,
+) -> str:
+    """Write one raw chunk record per line in inspection order."""
+    return "".join(
+        json.dumps({
+            "schema_version": 1,
+            "document": document_name,
+            "chunk_number": index + 1,
+            "text": chunks[index].text,
+            "start_index": chunks[index].start_index,
+            "end_index": chunks[index].end_index,
+        }, ensure_ascii=False, allow_nan=False) + "\n"
+        for index in indices
+    )
 
 
 def render_chunk_explorer(
@@ -454,6 +473,7 @@ def render_chunk_explorer(
                 "Original order", "Shortest first", "Longest first",
                 "Fewest words first", "Most words first", "Fewest lines first", "Most lines first",
                 "Most repeated first", "Least repeated first",
+                "Text ascending", "Text descending",
                 "Earliest source position first", "Latest source position first",
             ],
             horizontal=True,
@@ -462,6 +482,7 @@ def render_chunk_explorer(
                 "Sort by raw characters, whitespace-delimited words, or splitlines counts. "
                 "Repetition counts exact raw text across all generated chunks, before filters. "
                 "Source positions use reported integer spans; invalid spans sort last. "
+                "Text ordering compares raw Unicode characters, including case and whitespace. "
                 "Ties retain original chunk order; downloads use the selected order."
             ),
         )
@@ -469,6 +490,7 @@ def render_chunk_explorer(
         prepared = st.session_state.get(export_key)
         if prepared and (
             "text_data" not in prepared
+            or "jsonl_data" not in prepared
             or prepared["generation"] != state_key or prepared["query"] != query
             or prepared.get("min_characters") != min_characters
             or prepared.get("max_characters") != max_characters
@@ -565,9 +587,18 @@ def render_chunk_explorer(
                     any_search_terms, whole_words,
                 ),
                 "text_data": serialize_chunk_text(chunks, indices),
+                "jsonl_data": serialize_chunk_jsonl(chunks, indices, document_name),
             }
             st.session_state[export_key] = prepared
         if prepared:
+            st.download_button(
+                "Download matching chunks as JSONL",
+                data=prepared["jsonl_data"],
+                file_name="chunks.jsonl",
+                mime="application/x-ndjson",
+                key=f"chunk_explorer_jsonl_download_{state_key}",
+                help="One JSON record per matching chunk, with raw text and original offsets.",
+            )
             st.download_button(
                 "Download matching chunks as text",
                 data=prepared["text_data"],
