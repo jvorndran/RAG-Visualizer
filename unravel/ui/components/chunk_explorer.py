@@ -151,6 +151,8 @@ def matching_chunk_indices(
             key=lambda index: text_counts[chunks[index].text],
             reverse=sort_order == "Most repeated first",
         )
+    elif sort_order in ("Text ascending", "Text descending"):
+        indices.sort(key=lambda index: chunks[index].text, reverse=sort_order == "Text descending")
     elif sort_order in ("Earliest source position first", "Latest source position first"):
         positions = {index: chunk_source_start(chunks[index]) for index in indices}
         direction = -1 if sort_order == "Latest source position first" else 1
@@ -471,6 +473,7 @@ def render_chunk_explorer(
                 "Original order", "Shortest first", "Longest first",
                 "Fewest words first", "Most words first", "Fewest lines first", "Most lines first",
                 "Most repeated first", "Least repeated first",
+                "Text ascending", "Text descending",
                 "Earliest source position first", "Latest source position first",
             ],
             horizontal=True,
@@ -479,6 +482,7 @@ def render_chunk_explorer(
                 "Sort by raw characters, whitespace-delimited words, or splitlines counts. "
                 "Repetition counts exact raw text across all generated chunks, before filters. "
                 "Source positions use reported integer spans; invalid spans sort last. "
+                "Text ordering compares raw Unicode characters, including case and whitespace. "
                 "Ties retain original chunk order; downloads use the selected order."
             ),
         )
