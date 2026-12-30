@@ -71,6 +71,7 @@ def matching_chunk_indices(
     whole_words: bool = False,
     min_source_end: int | None = None,
     max_source_end: int | None = None,
+    excluded_element_types: list[str] | None = None,
 ) -> list[int]:
     """Return original indices matching text, size, and optional exact-repeat filters."""
     needle = query.strip() if case_sensitive else query.strip().casefold()
@@ -140,6 +141,7 @@ def matching_chunk_indices(
             text_counts[chunk.text] >= min_occurrences
             and (max_occurrences is None or text_counts[chunk.text] <= max_occurrences)
         ))
+        and not chunk_element_types(chunk).intersection(excluded_element_types or [])
         and (not element_types or chunk_element_types(chunk).intersection(element_types))
         and (not sections or chunk_sections(chunk).intersection(sections))
         and (not pages or chunk_pages(chunk).intersection(pages))
@@ -232,6 +234,7 @@ def serialize_chunk_selection(
     whole_words: bool = False,
     min_source_end: int | None = None,
     max_source_end: int | None = None,
+    excluded_element_types: list[str] | None = None,
 ) -> str:
     """Export matching text and offsets; exclude arbitrary metadata and configuration."""
     indices = matching_chunk_indices(
@@ -240,7 +243,7 @@ def serialize_chunk_selection(
         min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
         min_lines, max_lines, all_search_terms, min_occurrences, max_occurrences,
         min_source_start, max_source_start, any_search_terms, whole_words,
-        min_source_end, max_source_end
+        min_source_end, max_source_end, excluded_element_types
     )
     payload = {
         "schema_version": 1,
@@ -267,6 +270,7 @@ def serialize_chunk_selection(
         "max_characters": max_characters,
         "repeated_text_only": repeated_text_only,
         "sort_order": sort_order,
+        "excluded_element_types": excluded_element_types or [],
         "element_types": element_types or [],
         "sections": sections or [],
         "pages": pages or [],
@@ -478,6 +482,15 @@ def render_chunk_explorer(
                 "Leave empty to include all chunks, including those without element metadata."
             ),
         )
+        excluded_element_types = st.multiselect(
+            "Exclude element types",
+            options=sorted({label for chunk in chunks for label in chunk_element_types(chunk)}),
+            key=f"chunk_explorer_excluded_types_{state_key}",
+            help=(
+                "Hide chunks with any selected reported type, including mixed-type chunks. "
+                "Chunks without type metadata remain eligible."
+            ),
+        )
         sections = st.multiselect(
             "Sections",
             options=sorted({heading for chunk in chunks for heading in chunk_sections(chunk)}),
@@ -525,6 +538,7 @@ def render_chunk_explorer(
             or prepared.get("max_characters") != max_characters
             or prepared.get("repeated_text_only", False) != repeated_text_only
             or prepared.get("sort_order", "Original order") != sort_order
+            or prepared.get("excluded_element_types", []) != excluded_element_types
             or prepared.get("element_types", []) != element_types
             or prepared.get("sections", []) != sections
             or prepared.get("pages", []) != pages
@@ -578,7 +592,7 @@ def render_chunk_explorer(
             min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
             min_lines, max_lines, all_search_terms, min_occurrences, max_occurrences,
             min_source_start, max_source_start, any_search_terms, whole_words,
-            min_source_end, max_source_end
+            min_source_end, max_source_end, excluded_element_types
         )
         st.caption(
             f"{len(indices)} of {len(chunks)} chunks match. Original chunk numbers are retained."
@@ -595,6 +609,7 @@ def render_chunk_explorer(
                 "max_characters": max_characters,
                 "repeated_text_only": repeated_text_only,
                 "sort_order": sort_order,
+                "excluded_element_types": excluded_element_types,
                 "element_types": element_types,
                 "sections": sections,
                 "pages": pages,
@@ -623,6 +638,7 @@ def render_chunk_explorer(
                     min_words, max_words, case_sensitive, min_lines, max_lines, all_search_terms,
                     min_occurrences, max_occurrences, min_source_start, max_source_start,
                     any_search_terms, whole_words, min_source_end, max_source_end,
+                    excluded_element_types,
                 ),
                 "text_data": serialize_chunk_text(chunks, indices),
                 "jsonl_data": serialize_chunk_jsonl(chunks, indices, document_name),
@@ -663,7 +679,7 @@ def render_chunk_explorer(
             min_chunk_number, max_chunk_number, min_words, max_words, case_sensitive,
             min_lines, max_lines, all_search_terms, min_occurrences, max_occurrences,
             min_source_start, max_source_start, any_search_terms, whole_words,
-            min_source_end, max_source_end
+            min_source_end, max_source_end, excluded_element_types
         ])
         query_key = hashlib.sha256(selection.encode("utf-8")).hexdigest()[:16]
         selected = st.selectbox(
