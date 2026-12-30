@@ -59,10 +59,10 @@ render_chunk_explorer(chunks, st.session_state.get("generation", "first"))
     with patch("unravel.ui.components.chunk_explorer.st.download_button") as download:
         app = AppTest.from_string(script).run(timeout=30)
         assert not app.exception
-        assert app.multiselect[1].options == ["Details", "Intro"]
+        assert app.multiselect(key="chunk_explorer_sections_first").options == ["Details", "Intro"]
         app.button[0].click().run()
         downloads = download.call_count
-        app.multiselect[1].set_value(["Details"]).run()
+        app.multiselect(key="chunk_explorer_sections_first").set_value(["Details"]).run()
         assert not app.exception
         assert download.call_count == downloads
         assert app.selectbox[0].value == 1
@@ -76,6 +76,6 @@ render_chunk_explorer(chunks, st.session_state.get("generation", "first"))
         assert app.selectbox[0].value == 1
         app.session_state["generation"] = "next"
         app.run()
-        assert app.multiselect[1].value == []
+        assert app.multiselect(key="chunk_explorer_sections_next").value == []
         assert len(app.selectbox[0].options) == 3
         assert "chunk_explorer_prepared_export" not in app.session_state
